@@ -43,15 +43,17 @@ If the OAuth consent screen is still in "Testing", only listed test users can si
 
 ## 4. Database
 
-Run these in the Supabase SQL Editor (all are safe to re-run), in order: `001` ... `008` in `supabase/migrations/`. Saving the assessment fails until 006-008 are applied; emails need 005.
+Run these in the Supabase SQL Editor (all are safe to re-run), in order: `001` ... `009` in `supabase/migrations/`. Saving the assessment fails until 006-008 are applied; emails need 005; report generation needs 009.
 
 ## 5. Resend (optional)
 
 Without `RESEND_API_KEY` / `EMAIL_FROM`, emails are skipped and the rest of the site works. Resend's test sender can only deliver to your own Resend account address; to email users, verify a domain in Resend.
 
-## 6. Function time limit (important for reports)
+## 6. Report generation runs in the background
 
-Generating a report calls OpenAI and typically takes 10-40 seconds. Netlify runs synchronous functions with a default limit of about 10 seconds, so on the default setting a report can fail with a timeout (the UI shows a generic error). Check Netlify's current limit for your plan under Site configuration -> Functions, raise it if your plan allows, and test a real report after deploying. If your plan cannot go high enough, reports need to be restructured to run as a background job (not done yet).
+Generating a report calls OpenAI and can take longer than Netlify's normal function limit (30 s here). So it runs as a **background function** (`generate-plan-background`, up to 15 minutes): the browser starts it, gets an immediate "accepted" reply, then checks its own job row (table `plan_generation_attempts`) every few seconds until the report is ready.
+
+This needs **migration `009_report_jobs.sql`** in the Supabase SQL Editor. Without it, the page cannot read the job status and shows "The report could not be started".
 
 ## 7. Smoke test after deploying
 
@@ -61,4 +63,4 @@ Generating a report calls OpenAI and typically takes 10-40 seconds. Netlify runs
 4. Ask the AI assistant a question.
 5. Browser console should show no red errors and no keys.
 
-Quick health hint: opening `/.netlify/functions/generate-plan` returns `not_configured` until the environment variables above are set and the site is redeployed.
+Debugging: Netlify -> Logs -> Functions -> `generate-plan-background` shows each run (no keys or user data are logged).

@@ -1,30 +1,50 @@
 import { supabase } from './supabase.js'
 
-// Calls the secure Netlify function. Identity is the access token; no user id is ever sent.
-export async function generateReport() {
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const POLL_MS = 2500
+const NOT_STARTED_MS = 25000 // the job row appears within seconds if the function started
+const GIVE_UP_MS = 240000
+
+// Starts the secure background function, then polls this user's own job row (RLS) until it finishes.
+// Identity is the access token; the random jobId is only a handle for this one request.
+export async function generateReport(onTick) {
   const { data } = await supabase.auth.getSession()
   const token = data.session?.access_token
   if (!token) return { ok: false, message: 'Please sign in again.' }
+  const jobId = crypto.randomUUID()
   try {
-    const res = await fetch('/.netlify/functions/generate-plan', {
+    const res = await fetch('/.netlify/functions/generate-plan-background', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      body: '{}',
+      body: JSON.stringify({ jobId }),
     })
-    const isJson = (res.headers.get('content-type') || '').includes('application/json')
-    const body = isJson ? await res.json().catch(() => null) : null
-    if (body?.ok) return { ok: true, id: body.data.id }
-    if (!body && res.status !== 404 && !(res.headers.get('content-type') || '').includes('text/html')) {
-      // The function answered but not with our JSON: it crashed or timed out.
-      return { ok: false, message: `The report service replied with an unexpected response (HTTP ${res.status}). It may have timed out; check the function terminal for details and try again.` }
+    if (res.status !== 202 && res.status !== 200) {
+      const html = (res.headers.get('content-type') || '').includes('text/html')
+      return { ok: false, message: html || res.status === 404
+        ? 'The report service is not running. In a second terminal run "npm run dev:functions", and restart "npm run dev" so the proxy is active.'
+        : `The report service replied with an unexpected response (HTTP ${res.status}). Please try again.` }
     }
-    if (!body) {
-      // HTML/404: the request never reached the function (plain `npm run dev` serves no functions).
-      return { ok: false, message: 'The report service is not running. In a second terminal run "npm run dev:functions", and restart "npm run dev" so the proxy is active.' }
-    }
-    return { ok: false, code: body?.error?.code, message: body?.error?.message || 'Could not generate your report. Please try again.' }
   } catch {
     return { ok: false, message: 'Could not reach the report service. If you are running locally, make sure "npm run dev:functions" is running in a second terminal.' }
+  }
+
+  const started = Date.now()
+  for (;;) {
+    await sleep(POLL_MS)
+    const elapsed = Date.now() - started
+    const { data: job, error } = await supabase
+      .from('plan_generation_attempts')
+      .select('status, error_code, error_message, report_id')
+      .eq('id', jobId)
+      .maybeSingle()
+    if (!error && job) {
+      if (job.status === 'done' && job.report_id) return { ok: true, id: job.report_id }
+      if (job.status === 'failed') return { ok: false, code: job.error_code, message: job.error_message || 'Could not generate your report. Please try again.' }
+      onTick?.(elapsed)
+    } else if (elapsed > NOT_STARTED_MS) {
+      return { ok: false, message: 'The report could not be started. Please sign in again and try once more. If it keeps happening, the server may not be fully set up yet.' }
+    }
+    if (elapsed > GIVE_UP_MS) return { ok: false, message: 'The report is taking longer than expected. Please check "My Diet Plans" in a minute; if it is not there, try again.' }
   }
 }
 

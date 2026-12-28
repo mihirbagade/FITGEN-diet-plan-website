@@ -1,4 +1,5 @@
-// POST /.netlify/functions/generate-plan
+// POST /.netlify/functions/generate-plan-background   (a Netlify BACKGROUND function: answers 202 at once, may run up to 15 minutes)
+// The browser sends a random jobId, then polls plan_generation_attempts (RLS: own rows only) for status / report id.
 // Verifies the caller's Supabase JWT, reads THEIR saved assessment from the database (never from the request),
 // asks OpenAI for a plan, validates it, and stores it as a NEW row in diet_plan_history.
 import { createClient } from '@supabase/supabase-js'
@@ -7,8 +8,9 @@ import { deliverEmail } from './_shared/email.js'
 import { PLAN_SCHEMA, SYSTEM_PROMPT, buildUserPayload, validatePlan, withTotals, DISCLAIMERS } from './_shared/plan.js'
 
 const MAX_ATTEMPTS_PER_HOUR = 5
-const OPENAI_TIMEOUT_MS = 45000
-const TIME_BUDGET_MS = 40000 // do not start a retry after this much elapsed time
+const OPENAI_TIMEOUT_MS = 120000
+const TIME_BUDGET_MS = 240000 // do not start a retry after this much elapsed time
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 const json = (status, body) => ({
   statusCode: status,
@@ -56,7 +58,7 @@ async function callOpenAI(payload, feedback) {
   }
 }
 
-async function run(event) {
+async function run(event, job) {
   const started = Date.now()
   if (event.httpMethod !== 'POST') return fail(405, 'method_not_allowed', 'Use POST.')
 
@@ -74,6 +76,8 @@ async function run(event) {
   const { data: userData, error: authErr } = await admin.auth.getUser(token)
   if (authErr || !userData?.user) return fail(401, 'unauthorized', 'Your session has expired. Please sign in again.')
   const userId = userData.user.id
+  job.admin = admin
+  job.userId = userId
 
   // 2. Rate limit (counts every attempt, successful or not, so failures cannot be used to spam the AI).
   const since = new Date(Date.now() - 3600 * 1000).toISOString()
@@ -81,10 +85,17 @@ async function run(event) {
     .from('plan_generation_attempts')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
+    .or('error_code.is.null,error_code.neq.rate_limited') // refusals themselves do not extend the lockout
     .gte('created_at', since)
   if (countErr) { console.error('Rate-limit lookup failed.'); return fail(500, 'server_error', 'Something went wrong. Please try again.') }
-  if ((count ?? 0) >= MAX_ATTEMPTS_PER_HOUR) return fail(429, 'rate_limited', 'You have reached the hourly limit for generating reports. Please try again later.')
-  await admin.from('plan_generation_attempts').insert({ user_id: userId })
+  if ((count ?? 0) >= MAX_ATTEMPTS_PER_HOUR) {
+    // Record the refusal so the browser can show the reason.
+    await admin.from('plan_generation_attempts').insert({ id: job.id, user_id: userId, status: 'failed', error_code: 'rate_limited', error_message: 'You have reached the hourly limit for generating reports. Please try again later.' })
+    return fail(429, 'rate_limited', 'You have reached the hourly limit for generating reports. Please try again later.')
+  }
+  const { error: jobErr } = await admin.from('plan_generation_attempts').insert({ id: job.id, user_id: userId, status: 'pending' })
+  if (jobErr) { console.error('Could not create job row.'); return fail(409, 'server_error', 'Something went wrong. Please try again.') }
+  job.created = true
 
   // 3. Load the user's own saved assessment.
   const { data: row, error: rowErr } = await admin.from('user_diet_details').select('*').eq('user_id', userId).maybeSingle()
@@ -152,15 +163,32 @@ async function run(event) {
   clearTimeout(timer)
   console.log('generate-plan: email', mail.status, mail.reason || '')
 
+  job.reportId = saved.id
   return json(200, { ok: true, data: { id: saved.id, created_at: saved.created_at } })
 }
 
-// Never let an unexpected error escape as a non-JSON response.
+// Background function: the HTTP response is ignored by Netlify (it answers 202 itself), so the outcome is written to the job row.
 export const handler = async (event) => {
+  const job = { id: null, admin: null, userId: null, created: false, reportId: null }
+  let res
   try {
-    return await run(event)
+    let jobId = null
+    try { jobId = JSON.parse(event.body || '{}').jobId } catch { /* ignore */ }
+    if (typeof jobId !== 'string' || !UUID_RE.test(jobId)) { console.error('generate-plan: missing or invalid jobId'); return fail(400, 'bad_request', 'Invalid request.') }
+    job.id = jobId
+    res = await run(event, job)
   } catch (err) {
     console.error('generate-plan: unhandled error:', err?.name, String(err?.message || '').slice(0, 300))
-    return fail(500, 'server_error', 'Something went wrong while creating your report. Please try again.')
+    res = fail(500, 'server_error', 'Something went wrong while creating your report. Please try again.')
   }
+  if (job.created) {
+    let body = {}
+    try { body = JSON.parse(res.body) } catch { /* ignore */ }
+    const patch = body.ok
+      ? { status: 'done', report_id: job.reportId }
+      : { status: 'failed', error_code: body.error?.code || 'server_error', error_message: body.error?.message || 'Something went wrong. Please try again.' }
+    const { error } = await job.admin.from('plan_generation_attempts').update(patch).eq('id', job.id).eq('user_id', job.userId)
+    if (error) console.error('generate-plan: could not update job row')
+  }
+  return res
 }

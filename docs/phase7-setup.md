@@ -31,7 +31,7 @@ If `RESEND_API_KEY` or `EMAIL_FROM` is missing, emails are quietly skipped and n
 | Email | When | Duplicate rule |
 |---|---|---|
 | Welcome | First time the user signs in (asked once per browser session until it succeeds) | One per user, ever |
-| Diet report ready | Right after `generate-plan` saves a report (sent by the server, not the browser) | One per report |
+| Diet report ready | Right after `generate-plan-background` saves a report (sent by the server, not the browser) | One per report |
 | Details updated | When the user submits their completed assessment | At most one per India day |
 
 - Recipient is always the signed-in user's own email from the verified token. The browser cannot supply an address, subject or content.
