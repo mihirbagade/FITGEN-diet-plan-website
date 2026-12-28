@@ -1,0 +1,200 @@
+/* Diet assessment form. Everything is scoped under .assessment so other pages (e.g. Settings) are unaffected. */
+.assessment .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.assessment .assessment-wrap { max-width: 880px; }
+
+/* ---- header ---- */
+.assessment .assessment-head { text-align: center; margin-bottom: 26px; }
+.assessment .assessment-head h1 { font-size: clamp(1.8rem, 4vw, 2.4rem); margin-bottom: 8px; }
+.assessment .assessment-head p { color: var(--text); }
+.assessment .assessment-privacy { display: inline-block; margin-top: 12px; font-size: 0.82rem; color: var(--muted) !important; background: var(--bg-soft); border: 1px solid var(--border); border-radius: 999px; padding: 4px 14px; }
+
+/* ---- progress + stepper ---- */
+.assessment .steps-nav { margin-bottom: 22px; }
+.assessment .progress { height: 6px; border-radius: 999px; background: var(--green-100); overflow: hidden; margin-bottom: 18px; }
+.assessment .progress-bar { height: 100%; background: linear-gradient(90deg, var(--green-400), var(--green-600)); border-radius: 999px; transition: width 0.4s ease; }
+.assessment .steps { display: flex; list-style: none; margin: 0; padding: 0; }
+.assessment .steps li { position: relative; flex: 1; display: flex; justify-content: center; }
+.assessment .steps li:not(:first-child)::before { content: ''; position: absolute; top: 15px; right: 50%; width: 100%; height: 2px; z-index: 0; background: linear-gradient(var(--green-500), var(--green-500)) no-repeat right center / 0% 100%, var(--border); transition: background-size 0.6s cubic-bezier(0.22, 1, 0.36, 1); }
+.assessment .steps li.done:not(:first-child)::before, .assessment .steps li.current:not(:first-child)::before { background-size: 100% 100%, auto; }
+.assessment .step-btn { position: relative; z-index: 1; display: grid; justify-items: center; gap: 6px; background: none; border: 0; padding: 0 2px; font: inherit; color: var(--muted); cursor: default; }
+.assessment .step-btn:not(:disabled) { cursor: pointer; }
+.assessment .step-dot { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; font: 700 0.82rem var(--heading); background: var(--surface); border: 2px solid var(--border); color: var(--muted); transition: all 0.2s; }
+.assessment .steps li.done .step-dot { background: var(--green-600); border-color: var(--green-600); color: #fff; }
+.assessment .steps li.current .step-dot { background: var(--surface); border-color: var(--green-600); color: var(--accent-text); box-shadow: 0 0 0 4px var(--green-100); }
+.assessment .step-name { font-size: 0.74rem; font-weight: 500; }
+.assessment .steps li.current .step-name { color: var(--accent-text); font-weight: 700; }
+.assessment .steps li.done .step-name { color: var(--text); }
+.assessment .step-btn:not(:disabled):hover .step-dot { transform: scale(1.08); box-shadow: 0 0 0 4px var(--green-100); }
+.assessment .step-btn:focus-visible { outline: 3px solid var(--green-400); outline-offset: 3px; border-radius: 10px; }
+
+/* ---- form card ---- */
+.assessment .form-card { padding: 0; gap: 0; border-radius: 22px; overflow: clip; box-shadow: var(--shadow-md); }
+.assessment .form-card > :not(.step-head):not(.form-actions) { margin-left: 34px; margin-right: 34px; }
+.assessment .form-card > :not(.step-head) + :not(.form-actions) { margin-top: 22px; }
+.assessment .form-card > .step-head + * { margin-top: 26px; }
+.assessment .step-head { display: flex; gap: 16px; align-items: center; padding: 26px 34px; background: linear-gradient(135deg, var(--green-50), var(--surface)); border-bottom: 1px solid var(--border); }
+.assessment .step-icon { flex: none; width: 54px; height: 54px; border-radius: 16px; display: grid; place-items: center; font-size: 1.7rem; background: var(--surface); border: 1px solid var(--green-200); box-shadow: var(--shadow-sm); }
+.assessment .step-count { margin: 0 0 2px; font-size: 0.76rem; letter-spacing: 0.06em; text-transform: uppercase; color: var(--accent-text); font-weight: 700; }
+.assessment .step-head h2 { font-size: 1.45rem; margin: 0; }
+.assessment .step-desc { margin: 3px 0 0; color: var(--muted); font-size: 0.93rem; }
+.assessment .form-card > .alert { width: auto; }
+.assessment .step-intro { color: var(--text); padding: 12px 16px; background: var(--bg-soft); border-left: 3px solid var(--green-400); border-radius: 0 10px 10px 0; font-size: 0.93rem; }
+
+/* ---- fields ---- */
+.assessment .form-grid { gap: 22px 22px; }
+.assessment .field { gap: 7px; position: relative; }
+.assessment .field label, .assessment .field legend { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-weight: 600; font-size: 0.92rem; color: var(--ink); width: 100%; }
+.assessment .req { color: #d6455d; font-weight: 700; font-size: 1rem; }
+.assessment .opt { font-weight: 500; font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
+.assessment .hint { font-size: 0.8rem; color: var(--muted); }
+.assessment .field input[type='text'], .assessment .field input[type='number'], .assessment .field input[type='email'], .assessment .field select, .assessment .field textarea {
+  background: var(--bg-soft); border: 1.5px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 0.98rem; min-width: 0;
+}
+.assessment .field input:hover:not(:disabled):not([readonly]), .assessment .field select:hover, .assessment .field textarea:hover { border-color: var(--green-400); }
+.assessment .field input:focus, .assessment .field select:focus, .assessment .field textarea:focus { background: var(--bg); border-color: var(--green-500); box-shadow: 0 0 0 4px var(--green-100); }
+.assessment .field input[readonly] { background: transparent; color: var(--muted); border-style: dashed; }
+.assessment .field input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+.assessment .field input[type='number']::-webkit-outer-spin-button, .assessment .field input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.assessment .field select { appearance: none; padding-right: 40px; cursor: pointer; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%237a8a80' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; }
+.assessment .field textarea { line-height: 1.5; }
+.assessment .char-count { position: absolute; right: 10px; bottom: 8px; font-size: 0.72rem; color: var(--muted); background: var(--bg-soft); padding: 0 4px; border-radius: 4px; pointer-events: none; }
+.assessment .has-error input, .assessment .has-error select, .assessment .has-error textarea { border-color: #d6455d; background: rgba(214, 69, 93, 0.06); }
+.assessment .has-error .unit { border-color: #d6455d; }
+.assessment .field-error { font-weight: 600; }
+
+/* number input with unit */
+.assessment .input-unit { display: flex; align-items: stretch; }
+.assessment .input-unit input { flex: 1; min-width: 0; border-top-right-radius: 0 !important; border-bottom-right-radius: 0 !important; border-right-width: 0 !important; }
+.assessment .input-unit .unit { display: grid; place-items: center; padding: 0 14px; border: 1.5px solid var(--border); border-left-width: 1px; border-radius: 0 12px 12px 0; background: var(--bg); color: var(--muted); font-size: 0.82rem; font-weight: 600; white-space: nowrap; transition: border-color 0.2s; }
+.assessment .input-unit:focus-within .unit { border-color: var(--green-500); color: var(--accent-text); }
+.assessment .input-unit:focus-within input { border-right-width: 0 !important; }
+.assessment .check.inline { margin-top: 8px; }
+
+/* choice cards (custom radio / checkbox look; the real input stays focusable for keyboards + screen readers) */
+.assessment .choice-grid { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.assessment .choice-card { position: relative; padding: 13px 14px 13px 46px; background: var(--bg-soft); border-radius: 14px; align-items: center; min-height: 52px; }
+.assessment .choice-card:hover { background: var(--bg); transform: translateY(-1px); }
+.assessment .choice-card input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.assessment .choice-card::before { content: ''; position: absolute; left: 14px; top: 50%; width: 20px; height: 20px; margin-top: -10px; border: 2px solid var(--muted); background: var(--surface); transition: all 0.15s; }
+.assessment .choice-card.radio::before { border-radius: 50%; }
+.assessment .choice-card.checkbox::before { border-radius: 6px; }
+.assessment .choice-card.selected { background: var(--green-50); border-color: var(--green-500); box-shadow: 0 0 0 1px var(--green-500); }
+.assessment .choice-card.selected::before { background: var(--green-600); border-color: var(--green-600); }
+.assessment .choice-card.radio.selected::after { content: ''; position: absolute; left: 21px; top: 50%; width: 6px; height: 6px; margin-top: -3px; border-radius: 50%; background: #fff; }
+.assessment .choice-card.checkbox.selected::after { content: ''; position: absolute; left: 20.5px; top: 50%; width: 5px; height: 10px; margin-top: -7px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); }
+.assessment .choice-card:has(input:focus-visible) { outline: 3px solid var(--green-400); outline-offset: 2px; }
+.assessment .choice-card strong { font-size: 0.93rem; }
+
+.assessment .explainer { border-radius: 14px; }
+.assessment .explainer summary { padding: 2px 0; }
+.assessment .stat { background: var(--bg-soft); border-radius: 16px; padding: 18px; }
+.assessment .stat strong { font-size: 1.75rem; }
+
+/* ---- review ---- */
+.assessment .review-section { border: 1px solid var(--border); border-radius: 16px; padding: 14px 18px 16px; background: var(--bg-soft); }
+.assessment .review-head { padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.assessment .review-head h3 { font-size: 1rem; }
+.assessment .review-section dl { margin-top: 10px; }
+.assessment .link-btn { text-decoration: none; padding: 4px 12px; border-radius: 999px; border: 1px solid var(--green-200); background: var(--surface); font-size: 0.82rem; }
+.assessment .link-btn:hover { background: var(--green-50); border-color: var(--green-500); }
+.assessment .review-empty { margin: 10px 0 0; font-size: 0.88rem; color: var(--muted); font-style: italic; }
+.assessment .consent { padding: 16px 18px; border-radius: 14px; }
+
+/* ---- sticky action bar ---- */
+.assessment .form-actions { position: sticky; bottom: 0; z-index: 5; margin-top: 30px; padding: 16px 34px; border-top: 1px solid var(--border); background: color-mix(in srgb, var(--surface) 94%, transparent); backdrop-filter: blur(8px); align-items: center; }
+.assessment .form-actions .btn-primary { min-width: 140px; }
+
+@media (max-width: 640px) {
+  .assessment .form-card > :not(.step-head):not(.form-actions) { margin-left: 18px; margin-right: 18px; }
+  .assessment .step-head { padding: 18px; gap: 12px; }
+  .assessment .step-icon { width: 44px; height: 44px; font-size: 1.4rem; border-radius: 12px; }
+  .assessment .step-head h2 { font-size: 1.2rem; }
+  .assessment .form-actions { position: static; backdrop-filter: none; padding: 16px 18px 18px; gap: 10px; margin-top: 24px; }
+  .assessment .form-actions .btn { flex: 1 1 calc(50% - 10px); padding-left: 10px; padding-right: 10px; }
+  .assessment .form-actions .btn-primary { flex-basis: 100%; order: -1; margin-left: 0; }
+  /* compact stepper: dots only, current label shown */
+  .assessment .step-name { display: none; }
+  .assessment .steps li.current .step-name { display: block; position: absolute; top: 40px; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+  .assessment .steps { margin-bottom: 36px; }
+  .assessment .step-dot { width: 26px; height: 26px; font-size: 0.7rem; }
+  .assessment .steps li:not(:first-child)::before { top: 12px; }
+  .assessment .choice-grid { grid-template-columns: 1fr; }
+}
+
+/* ---- motion ---- */
+.assessment .progress-bar { position: relative; overflow: hidden; }
+.assessment .progress-bar::after { content: ''; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 20%, rgba(255, 255, 255, 0.55) 50%, transparent 80%); transform: translateX(-100%); animation: as-sheen 2.6s ease-in-out infinite; }
+@keyframes as-sheen { 60%, 100% { transform: translateX(100%); } }
+.assessment .progress-bar { transition: width 0.7s cubic-bezier(0.22, 1, 0.36, 1); }
+
+.assessment .step-dot { transition: all 0.25s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.assessment .steps li.done .step-dot { animation: as-pop 0.45s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.assessment .steps li.current .step-dot { animation: as-ring 2s ease-out infinite; }
+@keyframes as-pop { from { transform: scale(0.6); } }
+@keyframes as-ring { 0% { box-shadow: 0 0 0 0 rgba(34, 169, 91, 0.45); } 100% { box-shadow: 0 0 0 10px rgba(34, 169, 91, 0); } }
+.assessment .step-btn:not(:disabled):hover .step-name { color: var(--accent-text); }
+
+/* every step change replays a short entrance */
+.assessment .step-anim { animation: as-card 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+@keyframes as-card { from { opacity: 0; transform: translateX(26px); } }
+.assessment .step-anim > :not(.step-head):not(.form-actions) { animation: rv-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.assessment .step-anim > :nth-child(2) { animation-delay: 60ms; }
+.assessment .step-anim > :nth-child(3) { animation-delay: 120ms; }
+.assessment .step-anim > :nth-child(4) { animation-delay: 180ms; }
+.assessment .step-anim > :nth-child(n+5) { animation-delay: 240ms; }
+.assessment .step-icon { animation: as-icon 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) 0.1s backwards; }
+@keyframes as-icon { from { transform: scale(0.4) rotate(-25deg); opacity: 0; } }
+.assessment .step-head { background-size: 200% 200%; animation: as-head 10s ease-in-out infinite alternate; }
+@keyframes as-head { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+
+/* inputs and choice cards */
+.assessment .field input, .assessment .field select, .assessment .field textarea { transition: border-color 0.2s, box-shadow 0.25s, background 0.2s; }
+.assessment .field-error { animation: as-shake 0.4s; }
+@keyframes as-shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
+.assessment .choice-card { transition: background 0.2s, border-color 0.2s, box-shadow 0.25s, transform 0.2s; }
+.assessment .choice-card.selected { animation: as-select 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+.assessment .choice-card.selected::before { animation: as-dot 0.35s cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes as-select { 40% { transform: scale(1.025); } }
+@keyframes as-dot { from { transform: scale(0.5); } }
+.assessment .choice-card.selected::after { animation: as-fade 0.3s ease 0.08s backwards; }
+@keyframes as-fade { from { opacity: 0; } }
+.assessment .form-actions .btn-primary:not(:disabled) { animation: as-glow 2.8s ease-in-out 1s infinite; }
+@keyframes as-glow { 0%, 100% { box-shadow: 0 0 0 0 rgba(34, 169, 91, 0); } 50% { box-shadow: 0 0 0 7px rgba(34, 169, 91, 0.16); } }
+.assessment .review-section { transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s; }
+.assessment .review-section:hover { transform: translateY(-2px); border-color: var(--green-200); box-shadow: var(--shadow-sm); }
+.assessment .stat { transition: transform 0.2s, box-shadow 0.2s; }
+.assessment .stat:hover { transform: translateY(-3px); box-shadow: var(--shadow-md); }
+.assessment .saved-tick { display: inline-grid; place-items: center; width: 1.2em; height: 1.2em; border-radius: 50%; background: var(--green-600); color: #fff; font-size: 0.7em; vertical-align: middle; animation: as-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 0.3s backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .assessment *, .assessment *::before, .assessment *::after { animation: none !important; transition: none !important; }
+}
+
+/* ---- foods you eat & have: one card per group, opened by its checkbox ---- */
+.assessment .pantry-card { border: 1.5px solid var(--border); border-radius: 16px; background: var(--bg-soft); transition: border-color 0.2s, box-shadow 0.25s, background 0.2s; }
+.assessment .pantry-card:hover { border-color: var(--green-400); }
+.assessment .pantry-card.open { border-color: var(--green-500); background: var(--green-50); box-shadow: 0 0 0 1px var(--green-500); }
+.assessment .pantry-head { position: relative; display: flex; align-items: center; gap: 14px; padding: 16px 18px; cursor: pointer; }
+.assessment .pantry-head input { position: absolute; opacity: 0; inset: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+.assessment .pantry-box { flex: none; position: relative; width: 24px; height: 24px; border: 2px solid var(--muted); border-radius: 7px; background: var(--surface); transition: all 0.15s; }
+.assessment .pantry-card.open .pantry-box { background: var(--green-600); border-color: var(--green-600); }
+.assessment .pantry-card.open .pantry-box::after { content: ''; position: absolute; left: 7px; top: 2px; width: 6px; height: 12px; border: solid #fff; border-width: 0 2.5px 2.5px 0; transform: rotate(45deg); animation: as-fade 0.25s ease; }
+.assessment .pantry-head:has(input:focus-visible) { outline: 3px solid var(--green-400); outline-offset: 2px; border-radius: 16px; }
+.assessment .pantry-title { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.assessment .pantry-title strong { font-size: 1.02rem; color: var(--ink); }
+.assessment .pantry-title small { color: var(--muted); font-size: 0.82rem; }
+.assessment .pantry-count { flex: none; font-size: 0.8rem; font-weight: 600; color: var(--muted); }
+.assessment .pantry-card.open .pantry-count { color: var(--accent-text); }
+.assessment .pantry-chevron { flex: none; color: var(--muted); transition: transform 0.3s; }
+.assessment .pantry-card.open .pantry-chevron { transform: rotate(180deg); color: var(--accent-text); }
+.assessment .pantry-panel { display: grid; grid-template-rows: 0fr; transition: grid-template-rows 0.4s cubic-bezier(0.22, 1, 0.36, 1); }
+.assessment .pantry-card.open .pantry-panel { grid-template-rows: 1fr; }
+.assessment .pantry-inner { overflow: hidden; min-height: 0; padding: 0 18px; }
+.assessment .pantry-card.open .pantry-inner { padding-bottom: 16px; }
+.assessment .pantry-inner legend { font-size: 0.82rem; color: var(--muted); font-weight: 500; }
+.assessment .pantry-inner .choice-grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.assessment .pantry-inner .choice-card { background: var(--surface); }
+.assessment .pantry-tools { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed var(--border); }
+.assessment .pantry-tools .link-btn { text-decoration: none; padding: 3px 12px; border-radius: 999px; border: 1px solid var(--green-200); background: var(--surface); font-size: 0.8rem; }
+.assessment .pantry-tools .link-btn:disabled { opacity: 0.45; cursor: not-allowed; }
+@media (max-width: 640px) { .assessment .pantry-count { display: none; } .assessment .pantry-head { padding: 14px; } }
