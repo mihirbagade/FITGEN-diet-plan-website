@@ -7,7 +7,9 @@ import { metabolicSummary } from '../../src/lib/metabolic.js'
 import { deliverEmail } from './_shared/email.js'
 import { PLAN_SCHEMA, SYSTEM_PROMPT, buildUserPayload, validatePlan, withTotals, DISCLAIMERS } from './_shared/plan.js'
 
-const MAX_ATTEMPTS_PER_HOUR = 5
+const MAX_REPORTS_PER_HOUR = 10 // successful or still running
+const MAX_FAILURES_PER_HOUR = 15 // counted separately: a failed attempt can still cost AI credit
+const STALE_MS = 16 * 60 * 1000 // a job still 'pending' after the 15-minute function limit has died
 const OPENAI_TIMEOUT_MS = 120000
 const TIME_BUDGET_MS = 240000 // do not start a retry after this much elapsed time
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -19,12 +21,22 @@ const json = (status, body) => ({
 })
 const fail = (status, code, message) => json(status, { ok: false, error: { code, message } })
 
-// "You have used all 5 report attempts for this hour. You can try again at 10:45 pm IST (in about 23 minutes)."
-export function rateLimitMessage(oldestIso, now = Date.now()) {
-  const resetMs = Math.ceil((new Date(oldestIso).getTime() + 3600 * 1000) / 60000) * 60000 // round up to a whole minute
+// rows: this user's attempts in the last hour, NEWEST FIRST. Returns null if allowed, otherwise the message to show, e.g.
+// "You have used all 10 reports for this hour. You can try again at 10:45 pm IST (in about 23 minutes)."
+export function rateLimitMessage(rows, now = Date.now()) {
+  const at = (row) => new Date(row.created_at).getTime()
+  const isFailed = (row) => row.status === 'failed' || (row.status === 'pending' && now - at(row) > STALE_MS)
+  const failed = rows.filter(isFailed)
+  const good = rows.filter((row) => !isFailed(row))
+  // A slot frees up one hour after the oldest of the last MAX rows in that group.
+  const goodReset = good.length >= MAX_REPORTS_PER_HOUR ? at(good[MAX_REPORTS_PER_HOUR - 1]) + 3600000 : 0
+  const failReset = failed.length >= MAX_FAILURES_PER_HOUR ? at(failed[MAX_FAILURES_PER_HOUR - 1]) + 3600000 : 0
+  if (!goodReset && !failReset) return null
+  const resetMs = Math.ceil(Math.max(goodReset, failReset) / 60000) * 60000 // round up to a whole minute
   const mins = Math.max(1, Math.ceil((resetMs - now) / 60000))
-  const at = new Date(resetMs).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })
-  return `You have used all ${MAX_ATTEMPTS_PER_HOUR} report attempts for this hour. You can try again at ${at} IST (in about ${mins} minute${mins === 1 ? '' : 's'}).`
+  const time = new Date(resetMs).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })
+  const why = goodReset ? `You have used all ${MAX_REPORTS_PER_HOUR} reports for this hour.` : 'Too many report attempts have failed in the last hour.'
+  return `${why} You can try again at ${time} IST (in about ${mins} minute${mins === 1 ? '' : 's'}).`
 }
 
 async function callOpenAI(payload, feedback) {
@@ -87,20 +99,19 @@ async function run(event, job) {
   job.admin = admin
   job.userId = userId
 
-  // 2. Rate limit (counts every attempt, successful or not, so failures cannot be used to spam the AI).
+  // 2. Rate limit: reports and failures have separate hourly caps, so our own errors do not use up a user's reports.
   const since = new Date(Date.now() - 3600 * 1000).toISOString()
   const { data: recent, error: countErr } = await admin
     .from('plan_generation_attempts')
-    .select('created_at')
+    .select('created_at, status')
     .eq('user_id', userId)
     .or('error_code.is.null,error_code.neq.rate_limited') // refusals themselves do not extend the lockout
     .gte('created_at', since)
     .order('created_at', { ascending: false })
-    .limit(MAX_ATTEMPTS_PER_HOUR)
+    .limit(200)
   if (countErr) { console.error('Rate-limit lookup failed.'); return fail(500, 'server_error', 'Something went wrong. Please try again.') }
-  if (recent.length >= MAX_ATTEMPTS_PER_HOUR) {
-    // A slot frees up one hour after the oldest of the last MAX attempts.
-    const message = rateLimitMessage(recent[recent.length - 1].created_at)
+  const message = rateLimitMessage(recent)
+  if (message) {
     // Record the refusal so the browser can show the reason.
     await admin.from('plan_generation_attempts').insert({ id: job.id, user_id: userId, status: 'failed', error_code: 'rate_limited', error_message: message })
     return fail(429, 'rate_limited', message)
