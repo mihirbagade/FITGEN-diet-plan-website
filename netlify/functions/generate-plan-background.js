@@ -19,6 +19,14 @@ const json = (status, body) => ({
 })
 const fail = (status, code, message) => json(status, { ok: false, error: { code, message } })
 
+// "You have used all 5 report attempts for this hour. You can try again at 10:45 pm IST (in about 23 minutes)."
+export function rateLimitMessage(oldestIso, now = Date.now()) {
+  const resetMs = Math.ceil((new Date(oldestIso).getTime() + 3600 * 1000) / 60000) * 60000 // round up to a whole minute
+  const mins = Math.max(1, Math.ceil((resetMs - now) / 60000))
+  const at = new Date(resetMs).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true })
+  return `You have used all ${MAX_ATTEMPTS_PER_HOUR} report attempts for this hour. You can try again at ${at} IST (in about ${mins} minute${mins === 1 ? '' : 's'}).`
+}
+
 async function callOpenAI(payload, feedback) {
   const messages = [
     { role: 'system', content: SYSTEM_PROMPT },
@@ -81,17 +89,21 @@ async function run(event, job) {
 
   // 2. Rate limit (counts every attempt, successful or not, so failures cannot be used to spam the AI).
   const since = new Date(Date.now() - 3600 * 1000).toISOString()
-  const { count, error: countErr } = await admin
+  const { data: recent, error: countErr } = await admin
     .from('plan_generation_attempts')
-    .select('id', { count: 'exact', head: true })
+    .select('created_at')
     .eq('user_id', userId)
     .or('error_code.is.null,error_code.neq.rate_limited') // refusals themselves do not extend the lockout
     .gte('created_at', since)
+    .order('created_at', { ascending: false })
+    .limit(MAX_ATTEMPTS_PER_HOUR)
   if (countErr) { console.error('Rate-limit lookup failed.'); return fail(500, 'server_error', 'Something went wrong. Please try again.') }
-  if ((count ?? 0) >= MAX_ATTEMPTS_PER_HOUR) {
+  if (recent.length >= MAX_ATTEMPTS_PER_HOUR) {
+    // A slot frees up one hour after the oldest of the last MAX attempts.
+    const message = rateLimitMessage(recent[recent.length - 1].created_at)
     // Record the refusal so the browser can show the reason.
-    await admin.from('plan_generation_attempts').insert({ id: job.id, user_id: userId, status: 'failed', error_code: 'rate_limited', error_message: 'You have reached the hourly limit for generating reports. Please try again later.' })
-    return fail(429, 'rate_limited', 'You have reached the hourly limit for generating reports. Please try again later.')
+    await admin.from('plan_generation_attempts').insert({ id: job.id, user_id: userId, status: 'failed', error_code: 'rate_limited', error_message: message })
+    return fail(429, 'rate_limited', message)
   }
   const { error: jobErr } = await admin.from('plan_generation_attempts').insert({ id: job.id, user_id: userId, status: 'pending' })
   if (jobErr) { console.error('Could not create job row.'); return fail(409, 'server_error', 'Something went wrong. Please try again.') }
