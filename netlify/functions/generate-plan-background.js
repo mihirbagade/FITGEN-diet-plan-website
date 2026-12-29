@@ -8,7 +8,7 @@ import { AiLimitError, aiLimitMessage, limitResetMs } from './_shared/aiLimit.js
 import { deliverEmail } from './_shared/email.js'
 import { PLAN_SCHEMA, SYSTEM_PROMPT, buildUserPayload, validatePlan, withTotals, DISCLAIMERS } from './_shared/plan.js'
 
-const MAX_REPORTS_PER_HOUR = 10 // successful or still running
+const MAX_REPORTS_PER_HOUR = 5 // successful or still running
 const MAX_FAILURES_PER_HOUR = 15 // counted separately: a failed attempt can still cost AI credit
 const STALE_MS = 16 * 60 * 1000 // a job still 'pending' after the 15-minute function limit has died
 const OPENAI_TIMEOUT_MS = 120000
@@ -23,7 +23,7 @@ const json = (status, body) => ({
 const fail = (status, code, message) => json(status, { ok: false, error: { code, message } })
 
 // rows: this user's attempts in the last hour, NEWEST FIRST. Returns null if allowed, otherwise the message to show, e.g.
-// "You have used all 10 reports for this hour. You can try again at 10:45 pm IST (in about 23 minutes)."
+// "You have used all 5 reports for this hour. You can try again at 10:45 pm IST (in about 23 minutes)."
 export function rateLimitMessage(rows, now = Date.now()) {
   const at = (row) => new Date(row.created_at).getTime()
   const isFailed = (row) => row.status === 'failed' || (row.status === 'pending' && now - at(row) > STALE_MS)
