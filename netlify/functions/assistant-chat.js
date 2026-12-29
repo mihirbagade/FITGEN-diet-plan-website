@@ -2,6 +2,7 @@
 // Login required. Identity comes ONLY from the verified token. The quota, rate limit and one-at-a-time lock are
 // enforced atomically in Postgres (reserve_ai_message); a failed AI call releases the reserved message.
 import { createClient } from '@supabase/supabase-js'
+import { AiLimitError, aiLimitMessage, limitResetMs } from './_shared/aiLimit.js'
 import { MAX_OUTPUT_TOKENS, cleanMessage, cleanHistory, buildContext, buildMessages, parseAnswer, allergenNote } from './_shared/assistant.js'
 
 const OPENAI_TIMEOUT_MS = 25000
@@ -32,6 +33,7 @@ async function callOpenAI(messages) {
     if (!res.ok) {
       const errBody = await res.json().catch(() => null)
       console.error('assistant: OpenAI request failed:', res.status, errBody?.error?.code || '', String(errBody?.error?.message || '').slice(0, 200))
+      if (res.status === 429) throw new AiLimitError(limitResetMs(errBody, res.headers.get('retry-after')))
       return null
     }
     const data = await res.json()
@@ -44,6 +46,7 @@ async function callOpenAI(messages) {
     }
     return String(content)
   } catch (err) {
+    if (err instanceof AiLimitError) throw err
     console.error('assistant: OpenAI call error:', err?.name || 'error')
     return null
   } finally {
@@ -120,6 +123,12 @@ async function run(event) {
       data: { answer, type: parsed.type, quota: { used: r.used, remaining: r.remaining, reset_at: r.reset_at } },
     })
   } catch (err) {
+    if (err instanceof AiLimitError) {
+      await release().catch(() => {})
+      return fail(503, 'ai_limit', `${aiLimitMessage(err.resetMs)} Your message was not counted.`, {
+        quota: { used: r.used - 1, remaining: r.remaining + 1, reset_at: r.reset_at },
+      })
+    }
     console.error('assistant: error after reserve:', err?.name, String(err?.message || '').slice(0, 200))
     await release().catch(() => {})
     return fail(500, 'server_error', 'Something went wrong. Your message was not counted. Please try again.', {

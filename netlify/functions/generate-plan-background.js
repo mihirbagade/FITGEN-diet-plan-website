@@ -4,6 +4,7 @@
 // asks OpenAI for a plan, validates it, and stores it as a NEW row in diet_plan_history.
 import { createClient } from '@supabase/supabase-js'
 import { metabolicSummary } from '../../src/lib/metabolic.js'
+import { AiLimitError, aiLimitMessage, limitResetMs } from './_shared/aiLimit.js'
 import { deliverEmail } from './_shared/email.js'
 import { PLAN_SCHEMA, SYSTEM_PROMPT, buildUserPayload, validatePlan, withTotals, DISCLAIMERS } from './_shared/plan.js'
 
@@ -65,12 +66,14 @@ async function callOpenAI(payload, feedback) {
       // Log the provider's error code/message (no user data, no request body) to help diagnose model/billing problems.
       const errBody = await res.json().catch(() => null)
       console.error('OpenAI request failed:', res.status, errBody?.error?.code || '', String(errBody?.error?.message || '').slice(0, 200))
+      if (res.status === 429) throw new AiLimitError(limitResetMs(errBody, res.headers.get('retry-after')))
       return null
     }
     const data = await res.json()
     const content = data.choices?.[0]?.message?.content
     return content ? JSON.parse(content) : null
   } catch (err) {
+    if (err instanceof AiLimitError) throw err // no point retrying
     console.error('OpenAI call error:', err?.name || 'error')
     return null
   } finally {
@@ -136,15 +139,24 @@ async function run(event, job) {
   // 5. Generate + validate (one retry with feedback if the first answer fails safety checks).
   let plan = null
   let problems = []
+  let answered = false
   for (let attempt = 0; attempt < 2; attempt++) {
     if (attempt > 0 && Date.now() - started > TIME_BUDGET_MS) break
     console.log(`generate-plan: asking AI (attempt ${attempt + 1}) after ${Math.round((Date.now() - started) / 1000)}s`)
-    const candidate = await callOpenAI(payload, problems)
+    let candidate
+    try {
+      candidate = await callOpenAI(payload, problems)
+    } catch (err) {
+      if (err instanceof AiLimitError) return fail(503, 'ai_limit', aiLimitMessage(err.resetMs))
+      throw err
+    }
+    answered = Boolean(candidate)
     if (!candidate) { problems = ['The AI service did not return a usable answer.']; if (attempt === 0) continue; break }
     problems = validatePlan(candidate, ctx)
     if (!problems.length) { plan = withTotals(candidate); break }
     console.warn('generate-plan: plan failed validation:', problems.join(' | '))
   }
+  if (!plan && !answered) return fail(502, 'ai_unavailable', 'The AI service did not give a usable answer. Please try again in a moment.')
   if (!plan) return fail(502, 'generation_failed', 'We could not produce a plan that passed our safety checks. Please try again in a moment.')
 
   // 6. Save as a NEW immutable history row. Never overwrite earlier reports.
