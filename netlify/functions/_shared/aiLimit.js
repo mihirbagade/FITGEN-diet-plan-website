@@ -18,13 +18,14 @@ export function limitResetMs(errBody, retryAfter, now = Date.now()) {
   return ms ? now + ms : null
 }
 
+// Shown to visitors. The real cause (OpenAI 429) is written to the Netlify function log.
 export function aiLimitMessage(resetMs, now = Date.now()) {
-  const start = 'The AI usage limit has been reached.'
+  const start = 'FITGEN is temporarily under maintenance.'
   if (!resetMs) return `${start} Please try again later.`
   const reset = new Date(Math.ceil(resetMs / 60000) * 60000)
   const opt = { timeZone: 'Asia/Kolkata' }
   const day = (d) => d.toLocaleDateString('en-IN', { ...opt, day: 'numeric', month: 'short' })
   const time = reset.toLocaleTimeString('en-IN', { ...opt, hour: 'numeric', minute: '2-digit', hour12: true })
   const when = day(reset) === day(new Date(now)) ? `${time} IST` : `${time} IST on ${day(reset)}`
-  return `${start} It will reset at ${when}. Please try again after that.`
+  return `${start} Please try again after ${when}.`
 }

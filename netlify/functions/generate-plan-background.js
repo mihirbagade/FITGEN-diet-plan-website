@@ -10,7 +10,8 @@ import { PLAN_SCHEMA, SYSTEM_PROMPT, buildUserPayload, validatePlan, withTotals,
 
 const MAX_REPORTS_PER_HOUR = 5 // successful or still running
 const MAX_FAILURES_PER_HOUR = 15 // counted separately: a failed attempt can still cost AI credit
-const STALE_MS = 16 * 60 * 1000 // a job still 'pending' after the 15-minute function limit has died
+const STALE_MS = 6 * 60 * 1000 // two AI calls of at most 2 minutes each: a job still 'pending' after this has died
+const BUSY_MESSAGE = 'Your report is already being created. Please wait a minute, then check My Diet Plans.'
 const OPENAI_TIMEOUT_MS = 120000
 const TIME_BUDGET_MS = 240000 // do not start a retry after this much elapsed time
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -106,22 +107,39 @@ async function run(event, job) {
   const since = new Date(Date.now() - 3600 * 1000).toISOString()
   const { data: recent, error: countErr } = await admin
     .from('plan_generation_attempts')
-    .select('created_at, status')
+    .select('id, created_at, status')
     .eq('user_id', userId)
-    .or('error_code.is.null,error_code.neq.rate_limited') // refusals themselves do not extend the lockout
+    .or('error_code.is.null,error_code.not.in.(rate_limited,busy)') // refusals themselves are not counted
     .gte('created_at', since)
     .order('created_at', { ascending: false })
     .limit(200)
   if (countErr) { console.error('Rate-limit lookup failed.'); return fail(500, 'server_error', 'Something went wrong. Please try again.') }
-  const message = rateLimitMessage(recent)
-  if (message) {
-    // Record the refusal so the browser can show the reason.
-    await admin.from('plan_generation_attempts').insert({ id: job.id, user_id: userId, status: 'failed', error_code: 'rate_limited', error_message: message })
-    return fail(429, 'rate_limited', message)
+  // Record a refusal so the browser can show the reason.
+  const refuse = async (status, code, message) => {
+    await admin.from('plan_generation_attempts').insert({ id: job.id, user_id: userId, status: 'failed', error_code: code, error_message: message })
+    return fail(status, code, message)
   }
+  // Only one running report per user (page refreshed, second tab), so the AI is not paid twice.
+  const isRunning = (r) => r.id !== job.id && r.status === 'pending' && Date.now() - new Date(r.created_at).getTime() < STALE_MS
+  if (recent.some(isRunning)) return refuse(409, 'busy', BUSY_MESSAGE)
+  const message = rateLimitMessage(recent)
+  if (message) return refuse(429, 'rate_limited', message)
   const { error: jobErr } = await admin.from('plan_generation_attempts').insert({ id: job.id, user_id: userId, status: 'pending' })
   if (jobErr) { console.error('Could not create job row.'); return fail(409, 'server_error', 'Something went wrong. Please try again.') }
   job.created = true
+
+  // Two requests at the same moment both pass the check above: look again now that our row exists; the earliest one wins.
+  const { data: running, error: runErr } = await admin
+    .from('plan_generation_attempts')
+    .select('id, created_at, status')
+    .eq('user_id', userId)
+    .eq('status', 'pending')
+    .gte('created_at', new Date(Date.now() - STALE_MS).toISOString())
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(1)
+  if (runErr) { console.error('Running-job lookup failed.'); return fail(500, 'server_error', 'Something went wrong. Please try again.') }
+  if (running.some(isRunning)) return fail(409, 'busy', BUSY_MESSAGE)
 
   // 3. Load the user's own saved assessment.
   const { data: row, error: rowErr } = await admin.from('user_diet_details').select('*').eq('user_id', userId).maybeSingle()
